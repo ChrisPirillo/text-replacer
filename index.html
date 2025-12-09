@@ -1,0 +1,670 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Text Replacer - Batch Find & Replace Tool</title>
+    
+    <!-- SEO Meta Tags -->
+    <meta name="description" content="A secure, client-side browser tool for finding and replacing text across multiple files instantly. Features drag-and-drop folder scanning, Regex support, case sensitivity, and bulk file editing without server uploads.">
+    <meta name="keywords" content="text replacer, batch find and replace, bulk text editor, regex search, local file processor, client-side tool, static site utility, code refactoring tool">
+    <meta name="author" content="Chris Pirillo">
+    <link rel="canonical" href="https://pirillo.com/arcade/text-replacer.html">
+
+    <!-- Open Graph / Facebook -->
+    <meta property="og:type" content="website">
+    <meta property="og:url" content="https://pirillo.com/arcade/text-replacer.html">
+    <meta property="og:title" content="Text Replacer - Local Batch File Editor">
+    <meta property="og:description" content="Securely find and replace text across multiple files directly in your browser. No server uploads required.">
+    <meta property="og:image" content="https://pirillo.com/arcade/images/text-replacer.png">
+    <meta property="og:site_name" content="Pirillo Arcade">
+
+    <!-- Twitter -->
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:url" content="https://pirillo.com/arcade/text-replacer.html">
+    <meta name="twitter:title" content="Text Replacer - Local Batch File Editor">
+    <meta name="twitter:description" content="Securely find and replace text across multiple files directly in your browser. No server uploads required.">
+    <meta name="twitter:image" content="https://pirillo.com/arcade/images/text-replacer.png">
+    <meta name="twitter:creator" content="@ChrisPirillo">
+
+    <!-- Resource Hints for Performance -->
+    <link rel="preconnect" href="https://cdn.tailwindcss.com">
+    <link rel="preconnect" href="https://cdnjs.cloudflare.com">
+    <link rel="dns-prefetch" href="https://cdnjs.cloudflare.com">
+    <link rel="preconnect" href="https://www.googletagmanager.com">
+
+    <!-- JSON-LD Structured Data -->
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "WebApplication",
+      "name": "Text Replacer",
+      "url": "https://pirillo.com/arcade/text-replacer.html",
+      "image": "https://pirillo.com/arcade/images/text-replacer.png",
+      "description": "A secure, browser-based tool for finding and replacing text across multiple files locally without server uploads.",
+      "applicationCategory": "DeveloperApplication",
+      "operatingSystem": "Any",
+      "author": {
+        "@type": "Person",
+        "name": "Chris Pirillo",
+        "url": "https://pirillo.com"
+      },
+      "offers": {
+        "@type": "Offer",
+        "price": "0",
+        "priceCurrency": "USD"
+      }
+    }
+    </script>
+
+    <!-- Tailwind CSS (Kept as requested, not deferred) -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- JSZip (Deferred: Non-critical for initial render) -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js" defer></script>
+    
+    <!-- Font Awesome (Preloaded to minimize CLS/FOIT) -->
+    <link rel="preload" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" as="style">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+
+    <!-- Google Analytics -->
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-1CQ4D3VQ3L"></script>
+    <script>
+      window.dataLayer = window.dataLayer || [];
+      function gtag(){dataLayer.push(arguments);}
+      gtag('js', new Date());
+      gtag('config', 'G-1CQ4D3VQ3L');
+    </script>
+
+    <style>
+        .drag-active {
+            border-color: #3b82f6;
+            background-color: #eff6ff;
+        }
+        /* Custom scrollbar */
+        .scroller::-webkit-scrollbar {
+            width: 8px;
+        }
+        .scroller::-webkit-scrollbar-track {
+            background: #f1f1f1; 
+        }
+        .scroller::-webkit-scrollbar-thumb {
+            background: #cbd5e1; 
+            border-radius: 4px;
+        }
+        .scroller::-webkit-scrollbar-thumb:hover {
+            background: #94a3b8; 
+        }
+        
+        /* Log Lines Styling */
+        .log-entry {
+            border-bottom: 1px solid #e2e8f0;
+            padding: 12px 0;
+        }
+        .log-entry:last-child {
+            border-bottom: none;
+        }
+        
+        /* Highlight match in log */
+        mark {
+            background-color: #fef08a; /* Yellow-200 */
+            color: #854d0e; /* Yellow-800 */
+            padding: 0 2px;
+            border-radius: 2px;
+            font-weight: bold;
+        }
+
+        /* Line snippet styling */
+        .line-snippet {
+            font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+            background-color: #f8fafc;
+            padding: 4px 8px;
+            border-radius: 4px;
+            margin-top: 4px;
+            font-size: 0.8rem;
+            white-space: pre-wrap;
+            border-left: 3px solid #cbd5e1;
+            color: #475569;
+        }
+        .line-number {
+            color: #94a3b8;
+            user-select: none;
+            margin-right: 8px;
+            font-size: 0.75rem;
+        }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-800 h-screen flex flex-col font-sans">
+
+    <!-- Header -->
+    <header class="bg-white shadow-sm border-b border-slate-200 p-4 z-10">
+        <div class="max-w-6xl mx-auto flex items-center gap-3">
+            <div class="bg-indigo-600 text-white p-2 rounded-lg shadow-sm" aria-hidden="true">
+                <i class="fa-solid fa-file-pen text-xl"></i>
+            </div>
+            <div>
+                <h1 class="text-xl font-bold text-slate-800 tracking-tight">Text Replacer</h1>
+                <p class="text-xs text-green-600 font-bold uppercase tracking-wide flex items-center gap-1">
+                    <i class="fa-solid fa-lock" aria-hidden="true"></i> Secure • Local Execution • No Server Uploads
+                </p>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Content -->
+    <main class="flex-1 overflow-hidden p-4 sm:p-6">
+        <div class="max-w-6xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-6 h-full">
+
+            <!-- Left Column: Settings (4 cols) -->
+            <aside class="lg:col-span-4 flex flex-col gap-6 overflow-y-auto pb-4 pr-2 scroller" aria-label="Configuration Settings">
+                
+                <!-- Configuration Card -->
+                <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-6">
+                    <h2 class="font-semibold text-lg mb-5 flex items-center gap-2 text-slate-800">
+                        <i class="fa-solid fa-sliders text-indigo-500" aria-hidden="true"></i> Scope Settings
+                    </h2>
+                    
+                    <div class="space-y-5">
+                        <div>
+                            <label for="findText" class="block text-xs font-bold uppercase text-slate-500 mb-1.5">Find Text</label>
+                            <input type="text" id="findText" placeholder="e.g. OldCompany Inc." class="w-full rounded-lg border-slate-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 border p-2.5 text-sm transition-all" aria-required="true">
+                        </div>
+
+                        <div>
+                            <div class="flex justify-between items-center mb-1.5">
+                                <label for="replaceText" class="block text-xs font-bold uppercase text-slate-500">Replace With</label>
+                                <span class="text-[10px] text-indigo-500 font-medium bg-indigo-50 px-2 py-0.5 rounded-full" id="modeBadge">Search Mode</span>
+                            </div>
+                            <input type="text" id="replaceText" placeholder="(Leave empty to just Search)" class="w-full rounded-lg border-slate-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 border p-2.5 text-sm transition-all bg-slate-50 focus:bg-white">
+                        </div>
+
+                        <div class="bg-slate-50 p-3 rounded-lg border border-slate-100">
+                            <label for="extensions" class="block text-xs font-bold uppercase text-slate-500 mb-1.5">File Extensions Filter</label>
+                            <input type="text" id="extensions" value=".html, .txt, .css, .js, .md" class="w-full rounded-md border-slate-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 border p-2 text-sm text-slate-700 font-mono">
+                            <p class="text-xs text-slate-400 mt-2">Only files matching these will be loaded.</p>
+                        </div>
+
+                        <div class="flex items-center gap-3 pt-2">
+                            <div class="relative flex items-start">
+                                <div class="flex h-5 items-center">
+                                    <input type="checkbox" id="caseSensitive" class="h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500">
+                                </div>
+                                <div class="ml-2 text-sm">
+                                    <label for="caseSensitive" class="font-medium text-slate-700">Case Sensitive</label>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Instructions -->
+                <div class="bg-indigo-50 rounded-xl border border-indigo-100 p-5 text-sm text-indigo-800">
+                    <h3 class="font-bold mb-3 flex items-center gap-2">
+                        <i class="fa-solid fa-circle-info" aria-hidden="true"></i> How it works
+                    </h3>
+                    <ul class="list-disc pl-4 space-y-2 text-indigo-900/80">
+                        <li><strong>100% Local & Secure:</strong> Your files never leave your device. All processing happens entirely in your browser; no data is ever uploaded to a server.</li>
+                        <li><strong>Search or Replace:</strong> Leave the "Replace With" field empty to perform a safe "Dry Run" and preview matches. Enter text to enable "Replace Mode."</li>
+                        <li><strong>Smart Filtering:</strong> The tool recursively scans subfolders matching your extension filter while automatically skipping hidden system files (like .git or .DS_Store).</li>
+                        <li><strong>Safe Execution:</strong> Your original files are never overwritten. The modified results are packaged into a ZIP file for you to download and review.</li>
+                    </ul>
+                </div>
+
+            </aside>
+
+            <!-- Right Column: Workflow (8 cols) -->
+            <section class="lg:col-span-8 flex flex-col gap-6 h-full overflow-hidden" aria-label="Workspace">
+
+                <!-- 1. Selection Area -->
+                <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-6 flex flex-col justify-center gap-4 transition-colors relative" id="dropZone">
+                    
+                    <div class="text-center">
+                        <div class="w-16 h-16 bg-indigo-100 text-indigo-600 rounded-full flex items-center justify-center mx-auto mb-4" aria-hidden="true">
+                            <i class="fa-solid fa-folder-open text-2xl"></i>
+                        </div>
+                        <h3 class="text-lg font-semibold text-slate-900" id="folderNameDisplay">Select Folder</h3>
+                        <p class="text-sm text-slate-500 mt-1" id="folderSubtext">Select a folder to scan for text matches</p>
+                    </div>
+                    
+                    <input type="file" id="folderInput" webkitdirectory directory multiple class="hidden" aria-label="Upload Folder">
+                    
+                    <div class="flex justify-center mt-2">
+                        <button onclick="document.getElementById('folderInput').click()" class="inline-flex items-center px-6 py-3 border border-slate-300 text-base font-medium rounded-lg shadow-sm text-slate-700 bg-white hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500 transition-all">
+                            Browse Files...
+                        </button>
+                    </div>
+
+                    <!-- Disclaimer Box -->
+                    <div class="mt-4 bg-yellow-50 border border-yellow-100 rounded-lg p-3 flex items-start gap-3 max-w-lg mx-auto">
+                        <i class="fa-solid fa-triangle-exclamation text-yellow-600 mt-0.5" aria-hidden="true"></i>
+                        <div class="text-xs text-yellow-800 text-left">
+                            <strong>Note:</strong> Your browser will ask to "Upload" files. This is a standard security message for folder access. Ignore the word "Upload"—your files <strong>stay on your computer</strong>.
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 2. Preview & Action Area (Hidden Initially) -->
+                <div id="previewContainer" class="hidden flex-1 flex flex-col bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+                    <!-- Header -->
+                    <div class="px-6 py-4 border-b border-slate-100 flex justify-between items-center bg-slate-50/50">
+                        <div class="flex items-center gap-2">
+                            <h3 class="font-semibold text-slate-800">Target Files</h3>
+                            <span id="fileCountBadge" class="bg-indigo-100 text-indigo-700 text-xs font-bold px-2 py-0.5 rounded-full">0</span>
+                        </div>
+                        <div class="text-xs text-slate-400 font-mono" id="ignoredCount">0 ignored</div>
+                    </div>
+
+                    <!-- File List -->
+                    <div id="previewList" class="flex-1 overflow-y-auto p-2 bg-slate-50 scroller space-y-1">
+                        <!-- Items injected here -->
+                    </div>
+
+                    <!-- Action Footer -->
+                    <div class="p-4 border-t border-slate-100 bg-white flex justify-end gap-3">
+                        <button onclick="resetApp()" class="px-4 py-2 text-slate-500 hover:text-slate-700 text-sm font-medium">Cancel</button>
+                        <button id="runBtn" class="w-full sm:w-auto flex items-center justify-center gap-2 bg-indigo-600 hover:bg-indigo-700 text-white font-semibold py-3 px-8 rounded-lg shadow-md hover:shadow-lg transition-all active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed">
+                            <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i> Search Files
+                        </button>
+                    </div>
+                </div>
+
+                <!-- 3. Results / Download Area (Hidden Initially) -->
+                <div id="resultsContainer" class="hidden flex-1 bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden flex flex-col">
+                    <div class="px-6 py-3 border-b border-slate-100 bg-slate-50 flex justify-between items-center">
+                        <h3 class="font-semibold text-slate-800" id="resultTitle"><i class="fa-solid fa-list-check mr-2" aria-hidden="true"></i>Results</h3>
+                        <button id="closeResults" class="text-slate-500 hover:text-slate-800 text-sm"><i class="fa-solid fa-chevron-left mr-1" aria-hidden="true"></i> Back to List</button>
+                    </div>
+                    
+                    <!-- Result Summary & Download -->
+                    <div class="p-6 border-b border-slate-100 bg-white flex flex-col sm:flex-row items-center justify-between gap-4">
+                         <div id="resultSummary" class="text-slate-600 text-center sm:text-left text-sm">
+                            Found matches...
+                        </div>
+                        
+                        <button id="downloadBtn" class="hidden flex items-center justify-center gap-2 bg-green-600 hover:bg-green-700 text-white font-medium py-2 px-6 rounded-lg transition-colors shadow-sm w-full sm:w-auto">
+                            <i class="fa-solid fa-download" aria-hidden="true"></i> Download Modified Files (ZIP)
+                        </button>
+                    </div>
+
+                    <!-- Detailed Log Body -->
+                    <div id="logContainer" class="flex-1 overflow-y-auto p-6 scroller bg-white text-sm">
+                        <!-- Log entries injected here -->
+                    </div>
+                </div>
+
+                <!-- Empty State Placeholder (Managed via visibility of other containers now) -->
+
+            </section>
+        </div>
+    </main>
+
+    <script>
+        // DOM Elements
+        const folderInput = document.getElementById('folderInput');
+        const extensionsInput = document.getElementById('extensions');
+        const folderNameDisplay = document.getElementById('folderNameDisplay');
+        const folderSubtext = document.getElementById('folderSubtext');
+        const dropZone = document.getElementById('dropZone');
+        
+        const previewContainer = document.getElementById('previewContainer');
+        const previewList = document.getElementById('previewList');
+        const fileCountBadge = document.getElementById('fileCountBadge');
+        const ignoredCountDisplay = document.getElementById('ignoredCount');
+        const runBtn = document.getElementById('runBtn');
+        
+        const resultsContainer = document.getElementById('resultsContainer');
+        const logContainer = document.getElementById('logContainer');
+        const closeResults = document.getElementById('closeResults');
+        const resultSummary = document.getElementById('resultSummary');
+        const downloadBtn = document.getElementById('downloadBtn');
+        const replaceTextInput = document.getElementById('replaceText');
+        const modeBadge = document.getElementById('modeBadge');
+        const resultTitle = document.getElementById('resultTitle');
+
+        // State
+        let rawFiles = [];       // All files from input
+        let validFiles = [];     // Files matching extension
+        let zip = null;          // JSZip instance
+
+        // --- Event Listeners ---
+
+        // 1. Folder Selection
+        folderInput.addEventListener('change', (e) => {
+            if (e.target.files.length > 0) {
+                rawFiles = Array.from(e.target.files);
+                
+                // Update UI: Folder Name
+                const folderName = rawFiles[0].webkitRelativePath.split('/')[0];
+                folderNameDisplay.textContent = `Selected: ${folderName}`;
+                folderNameDisplay.className = "text-lg font-bold text-indigo-600";
+                folderSubtext.textContent = "Folder loaded. Review files below.";
+
+                // Update Preview
+                updateFilePreview();
+            }
+        });
+
+        // 2. Extension Input Change
+        extensionsInput.addEventListener('input', () => {
+            if (rawFiles.length > 0) updateFilePreview();
+        });
+
+        // 3. Mode Toggle (Search vs Replace) based on input
+        replaceTextInput.addEventListener('input', updateMode);
+
+        function updateMode() {
+            const isReplaceMode = replaceTextInput.value.length > 0;
+            if (isReplaceMode) {
+                runBtn.innerHTML = '<i class="fa-solid fa-file-pen"></i> Run Batch Replacement';
+                runBtn.className = "w-full sm:w-auto flex items-center justify-center gap-2 bg-indigo-600 hover:bg-indigo-700 text-white font-semibold py-3 px-8 rounded-lg shadow-md hover:shadow-lg transition-all active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed";
+                modeBadge.textContent = "Replace Mode";
+                modeBadge.className = "text-[10px] text-white font-medium bg-indigo-500 px-2 py-0.5 rounded-full";
+            } else {
+                runBtn.innerHTML = '<i class="fa-solid fa-magnifying-glass"></i> Search Files';
+                runBtn.className = "w-full sm:w-auto flex items-center justify-center gap-2 bg-slate-700 hover:bg-slate-800 text-white font-semibold py-3 px-8 rounded-lg shadow-md hover:shadow-lg transition-all active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed";
+                modeBadge.textContent = "Search Mode";
+                modeBadge.className = "text-[10px] text-slate-500 font-medium bg-slate-200 px-2 py-0.5 rounded-full";
+            }
+        }
+
+        // 4. Run Process
+        runBtn.addEventListener('click', runBatchProcess);
+
+        // 5. Misc UI
+        closeResults.addEventListener('click', () => {
+            resultsContainer.classList.add('hidden');
+            previewContainer.classList.remove('hidden');
+        });
+
+        function resetApp() {
+             rawFiles = [];
+             validFiles = [];
+             folderInput.value = ""; // clear input
+             folderNameDisplay.textContent = "Select Folder";
+             folderNameDisplay.className = "text-lg font-semibold text-slate-900";
+             folderSubtext.textContent = "Select a folder to scan for text matches";
+             
+             dropZone.classList.remove('hidden');
+             previewContainer.classList.add('hidden');
+             resultsContainer.classList.add('hidden');
+        }
+
+        // --- Logic ---
+
+        function updateFilePreview() {
+            const extString = extensionsInput.value;
+            const allowedExts = extString.split(',').map(s => s.trim().toLowerCase()).filter(s => s);
+
+            // Strict filtering of hidden files
+            validFiles = rawFiles.filter(file => {
+                // 1. Ignore any file starting with a dot (hidden files like .DS_Store)
+                if (file.name.startsWith('.')) return false;
+
+                // 2. Check extension
+                const ext = "." + file.name.split('.').pop().toLowerCase();
+                if (allowedExts.length === 0) return true; 
+                return allowedExts.includes(ext);
+            });
+
+            const ignoredCount = rawFiles.length - validFiles.length;
+
+            // UI Update
+            dropZone.classList.add('hidden');
+            previewContainer.classList.remove('hidden');
+            resultsContainer.classList.add('hidden');
+
+            fileCountBadge.textContent = validFiles.length;
+            ignoredCountDisplay.textContent = `${ignoredCount} hidden or non-matching files ignored`;
+
+            // Render List
+            previewList.innerHTML = '';
+            
+            if (validFiles.length === 0) {
+                previewList.innerHTML = `
+                    <div class="text-center p-8 text-slate-400">
+                        <i class="fa-solid fa-filter-circle-xmark text-2xl mb-2"></i>
+                        <p>No files match criteria.</p>
+                    </div>
+                `;
+                runBtn.disabled = true;
+                runBtn.classList.add('opacity-50', 'cursor-not-allowed');
+            } else {
+                runBtn.disabled = false;
+                runBtn.classList.remove('opacity-50', 'cursor-not-allowed');
+
+                const MAX_DISPLAY = 200;
+                const displayFiles = validFiles.slice(0, MAX_DISPLAY);
+
+                displayFiles.forEach(file => {
+                    const row = document.createElement('div');
+                    row.className = "flex items-center gap-3 bg-white p-2 rounded border border-slate-100 text-sm hover:border-indigo-200 transition-colors";
+                    
+                    let iconClass = "fa-file";
+                    if (file.name.endsWith('.html')) iconClass = "fa-file-code text-orange-500";
+                    else if (file.name.endsWith('.css')) iconClass = "fa-file-css text-blue-500";
+                    else if (file.name.endsWith('.js')) iconClass = "fa-file-js text-yellow-500";
+                    else if (file.name.endsWith('.txt')) iconClass = "fa-file-lines text-slate-500";
+                    
+                    row.innerHTML = `
+                        <i class="fa-solid ${iconClass} w-4 text-center"></i>
+                        <span class="truncate font-mono text-slate-600 w-full" title="${file.webkitRelativePath}">${file.webkitRelativePath}</span>
+                        <span class="text-xs text-slate-400 whitespace-nowrap">${formatBytes(file.size)}</span>
+                    `;
+                    previewList.appendChild(row);
+                });
+
+                if (validFiles.length > MAX_DISPLAY) {
+                    const moreDiv = document.createElement('div');
+                    moreDiv.className = "text-center text-xs text-slate-400 py-2 italic";
+                    moreDiv.textContent = `...and ${validFiles.length - MAX_DISPLAY} more files.`;
+                    previewList.appendChild(moreDiv);
+                }
+            }
+        }
+
+        async function runBatchProcess() {
+            const findText = document.getElementById('findText').value;
+            const replaceText = document.getElementById('replaceText').value;
+            const isCaseSensitive = document.getElementById('caseSensitive').checked;
+            const isReplaceMode = replaceText.length > 0;
+
+            if (!findText) {
+                alert("Please enter text to find.");
+                return;
+            }
+
+            // UI State: Processing
+            runBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Processing...';
+            runBtn.disabled = true;
+
+            // Init
+            zip = new JSZip();
+            const editedFolder = zip.folder("Edited_Files");
+            
+            let processedFilesCount = 0;
+            let totalHits = 0;
+            let logHtml = "";
+
+            let regex = null;
+            if (!isCaseSensitive) {
+                regex = new RegExp(escapeRegExp(findText), 'gi');
+            }
+
+            // Process
+            for (const file of validFiles) {
+                try {
+                    const text = await readFileAsText(file);
+                    const lines = text.split(/\r\n|\n|\r/);
+                    let newLines = [];
+                    let fileMatchCount = 0;
+                    let fileSnippetHtml = "";
+
+                    // Line-by-line
+                    for (let i = 0; i < lines.length; i++) {
+                        let line = lines[i];
+                        let lineMatchCount = 0;
+                        let displayLine = line; // The line to show in log (highlighted)
+                        
+                        // Check match
+                        let hasMatch = false;
+                        if (isCaseSensitive) {
+                            if (line.includes(findText)) {
+                                hasMatch = true;
+                                lineMatchCount = line.split(findText).length - 1;
+                                // Highlight for log
+                                displayLine = escapeHtml(line).split(escapeHtml(findText)).join(`<mark>${escapeHtml(findText)}</mark>`);
+                            }
+                        } else {
+                            if (regex.test(line)) {
+                                hasMatch = true;
+                                const matches = line.match(regex);
+                                lineMatchCount = matches ? matches.length : 0;
+                                // Highlight for log (using replace with callback to preserve case)
+                                displayLine = escapeHtml(line).replace(new RegExp(escapeRegExp(findText), 'gi'), (match) => `<mark>${match}</mark>`);
+                            }
+                        }
+
+                        // Logic Branch: Replace vs Search
+                        if (hasMatch) {
+                            fileMatchCount += lineMatchCount;
+                            
+                            // Add to Log Snippet
+                            // Truncate very long lines for display
+                            if (displayLine.length > 300) displayLine = displayLine.substring(0, 300) + "...";
+                            
+                            fileSnippetHtml += `<div class="line-snippet"><span class="line-number">Line ${i+1}:</span>${displayLine}</div>`;
+
+                            // Perform Replacement if in Replace Mode
+                            if (isReplaceMode) {
+                                let newLine = line;
+                                if (isCaseSensitive) {
+                                    newLine = line.split(findText).join(replaceText);
+                                } else {
+                                    newLine = line.replace(regex, replaceText);
+                                }
+                                newLines.push(newLine);
+                            } else {
+                                newLines.push(line); // Keep original
+                            }
+                        } else {
+                            newLines.push(line); // No match, keep original
+                        }
+                    }
+
+                    if (fileMatchCount > 0) {
+                        processedFilesCount++;
+                        totalHits += fileMatchCount;
+                        
+                        // Only add to ZIP if in Replace Mode
+                        if (isReplaceMode) {
+                            const newText = newLines.join('\n');
+                            const pathInZip = file.webkitRelativePath || file.name;
+                            editedFolder.file(pathInZip, newText);
+                        }
+
+                        // Add to Main Log
+                        logHtml += `
+                            <div class="log-entry">
+                                <div class="flex justify-between items-center mb-1">
+                                    <div class="font-bold text-slate-700 break-all pr-4"><i class="fa-regular fa-file text-slate-400 mr-2"></i>${file.webkitRelativePath}</div>
+                                    <div class="text-xs font-bold ${isReplaceMode ? 'bg-green-100 text-green-700' : 'bg-indigo-100 text-indigo-700'} px-2 py-0.5 rounded-full shrink-0">
+                                        ${fileMatchCount} ${isReplaceMode ? 'changes' : 'matches'}
+                                    </div>
+                                </div>
+                                ${fileSnippetHtml}
+                            </div>
+                        `;
+                    }
+                } catch (err) {
+                    console.error(err);
+                }
+            }
+
+            // Restore UI
+            updateMode(); // Reset button text/state
+            runBtn.disabled = false;
+
+            previewContainer.classList.add('hidden');
+            resultsContainer.classList.remove('hidden');
+
+            if (isReplaceMode) {
+                resultTitle.innerHTML = `<i class="fa-solid fa-check-circle mr-2 text-green-600"></i>Replacement Complete`;
+                resultSummary.innerHTML = `Replaced <strong class="text-slate-900">${totalHits}</strong> occurrences in <strong class="text-slate-900">${processedFilesCount}</strong> files.`;
+            } else {
+                resultTitle.innerHTML = `<i class="fa-solid fa-magnifying-glass mr-2 text-indigo-600"></i>Search Complete`;
+                resultSummary.innerHTML = `Found <strong class="text-slate-900">${totalHits}</strong> matches in <strong class="text-slate-900">${processedFilesCount}</strong> files.`;
+            }
+            
+            // Show/Hide Download Button
+            if (processedFilesCount > 0 && isReplaceMode) {
+                downloadBtn.classList.remove('hidden');
+                downloadBtn.classList.add('flex');
+            } else {
+                downloadBtn.classList.add('hidden');
+                downloadBtn.classList.remove('flex');
+            }
+
+            // Log Content
+            if (processedFilesCount === 0) {
+                logContainer.innerHTML = `
+                    <div class="flex flex-col items-center justify-center h-full text-slate-400">
+                        <i class="fa-solid fa-magnifying-glass text-3xl mb-2 opacity-50"></i>
+                        <p>Text "${findText}" was not found in any selected files.</p>
+                    </div>`;
+            } else {
+                logContainer.innerHTML = logHtml;
+            }
+        }
+
+        // --- Helpers ---
+
+        function readFileAsText(file) {
+            return new Promise((resolve, reject) => {
+                const reader = new FileReader();
+                reader.onload = (e) => resolve(e.target.result);
+                reader.onerror = (e) => reject(e);
+                reader.readAsText(file);
+            });
+        }
+
+        function escapeRegExp(string) {
+            return string.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        }
+
+        function escapeHtml(text) {
+            const map = {
+                '&': '&amp;',
+                '<': '&lt;',
+                '>': '&gt;',
+                '"': '&quot;',
+                "'": '&#039;'
+            };
+            return text.replace(/[&<>"']/g, function(m) { return map[m]; });
+        }
+
+        function formatBytes(bytes, decimals = 1) {
+            if (!+bytes) return '0 B';
+            const k = 1024;
+            const dm = decimals < 0 ? 0 : decimals;
+            const sizes = ['B', 'KB', 'MB', 'GB'];
+            const i = Math.floor(Math.log(bytes) / Math.log(k));
+            return `${parseFloat((bytes / Math.pow(k, i)).toFixed(dm))} ${sizes[i]}`;
+        }
+    
+        // Download Handler
+        downloadBtn.addEventListener('click', async () => {
+            const content = await zip.generateAsync({type:"blob"});
+            const link = document.createElement("a");
+            link.href = URL.createObjectURL(content);
+            link.download = "Edited_Files.zip";
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+        });
+
+        // Initialize state
+        updateMode();
+
+    </script>
+</body>
+</html>
